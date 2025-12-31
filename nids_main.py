@@ -7,27 +7,25 @@ from sklearn.metrics import accuracy_score, confusion_matrix
 import seaborn as sns
 import matplotlib.pyplot as plt
 
-# --- PAGE CONFIGURATION ---
+# Page setup
 st.set_page_config(page_title="AI NIDS Dashboard", layout="wide")
 
-# Custom Title and Description
 st.title("AI-Powered Network Intrusion Detection System")
 st.markdown("""
 ### Project Overview
-This system uses Machine Learning (**Random Forest Algorithm**) to analyze network traffic in real-time.
-It classifies traffic into two categories:
-* **Benign:** Safe, normal traffic.
-* **Malicious:** Potential cyberattacks (DDoS, Port Scan, etc.).
+In this project, I implemented a Machine Learning model using the **Random Forest Algorithm** to detect network attacks.
+The system classifies traffic into two types:
+* **Benign:** Safe traffic.
+* **Malicious:** Possible cyberattacks like DDoS.
 """)
 
-# --- 1. DATA LOADING (Simulation) ---
+# Function to load and simulate data
 @st.cache_data
 def load_data():
-    # Generates a synthetic dataset that mimics network traffic logs (CIC-IDS2017 structure).
+    # Simulating a dataset similar to CIC-IDS2017
     np.random.seed(42)
     n_samples = 5000
 
-    # Simulating features common in Network Logs
     data = {
         'Destination_Port': np.random.randint(1, 65535, n_samples),
         'Flow_Duration': np.random.randint(100, 100000, n_samples),
@@ -39,28 +37,22 @@ def load_data():
     
     df = pd.DataFrame(data)
 
-    # Introduce patterns for the AI to learn
-    # Attacks (Label 1) usually have very high packet counts or very short duration
-    
-    # increasing packet count for attacks
+    # adjusting data to create patterns for the model to learn
     mask_attack = df['Label'] == 1
     df.loc[mask_attack, 'Total_Fwd_Packets'] += np.random.randint(50, 200, size=mask_attack.sum())
-    
-    # decreasing flow duration for attacks
     df.loc[mask_attack, 'Flow_Duration'] = np.random.randint(1, 1000, size=mask_attack.sum())
 
     return df
 
-# Load Data
 df = load_data()
 
-# Sidebar Controls
+# Sidebar for settings
 st.sidebar.header("Control Panel")
-st.sidebar.info("Adjust model parameters here.")
+st.sidebar.info("Model parameters")
 split_size = st.sidebar.slider("Training Data Size (%)", 50, 90, 80)
-n_estimators = st.sidebar.slider("Number of Trees (Random Forest)", 10, 200, 100)
+n_estimators = st.sidebar.slider("Number of Trees", 10, 200, 100)
 
-# --- 2. PREPROCESSING & SPLIT ---
+# Preparing data
 X = df.drop('Label', axis=1)
 y = df['Label']
 
@@ -68,26 +60,24 @@ X_train, X_test, y_train, y_test = train_test_split(
     X, y, test_size=(100 - split_size) / 100, random_state=42
 )
 
-# --- 3. MODEL TRAINING ---
 st.divider()
 col_train, col_metrics = st.columns([1, 2])
 
+# Training Section
 with col_train:
     st.subheader("1. Model Training")
     if st.button("Train Model Now"):
         with st.spinner("Training Random Forest Classifier..."):
-            # Initialize and train the model
             model = RandomForestClassifier(n_estimators=n_estimators)
             model.fit(X_train, y_train)
-            
-            st.session_state['model'] = model  # Save model to session
+            st.session_state['model'] = model
             
         st.success("Training Complete!")
 
     if 'model' in st.session_state:
         st.success("Model is Ready for Testing")
 
-# --- 4. EVALUATION METRICS ---
+# Results Section
 with col_metrics:
     st.subheader("2. Performance Metrics")
     if 'model' in st.session_state:
@@ -100,7 +90,6 @@ with col_metrics:
         m2.metric("Total Samples", len(df))
         m3.metric("Detected Threats", np.sum(y_pred))
 
-        # Visualization: Confusion Matrix
         st.write("### Confusion Matrix")
         cm = confusion_matrix(y_test, y_pred)
         fig, ax = plt.subplots(figsize=(4, 2))
@@ -109,10 +98,10 @@ with col_metrics:
     else:
         st.warning("Please train the model first.")
 
-# --- 5. LIVE ATTACK SIMULATOR ---
+# Live Simulator Section
 st.divider()
-st.subheader("3. Live Traffic Simulator (Test the AI)")
-st.write("Enter network packet details below to see if the AI flags it as an attack.")
+st.subheader("3. Live Traffic Simulator")
+st.write("Enter packet details to test the model.")
 
 c1, c2, c3, c4 = st.columns(4)
 p_dur = c1.number_input("Flow Duration (ms)", 0, 100000, 500)
@@ -123,17 +112,13 @@ p_active = c4.number_input("Active Mean Time", 0, 1000, 50)
 if st.button("Analyze Packet"):
     if 'model' in st.session_state:
         model = st.session_state['model']
-        
-        # Create input array matching the training features
-        # [Destination_Port (Random), Flow_Duration, Total_Fwd_Packets, Packet_Length_Mean, Active_Mean]
-        # Note: We use a random port (80) for simulation as the user input didn't include it in the UI
+        # features: [Destination_Port, Flow_Duration, Total_Fwd_Packets, Packet_Length_Mean, Active_Mean]
         input_data = np.array([[80, p_dur, p_pkts, p_len, p_active]])
-        
         pred = model.predict(input_data)
         
         if pred[0] == 1:
             st.error("ALERT: MALICIOUS TRAFFIC DETECTED!")
-            st.write("**Reason:** High packet count with low duration is suspicious.")
+            st.write("**Reason:** Suspicious packet pattern detected.")
         else:
             st.success("Traffic Status: BENIGN (Safe)")
     else:
